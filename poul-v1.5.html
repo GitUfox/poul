@@ -1028,7 +1028,9 @@
        This duration is the EXIT (140ms); the reveal duration lives on
        .card.revealed, so removing .revealed resets the card almost instantly
        behind the 0.4s screen fade rather than replaying the stagger backwards. */
-    transform: translateY(22px) scale(0.985);
+    /* Phase 3 (2026-11-28): the card is DEALT across the cloth from the top
+       right, 7deg off square, and settles. Same function list on both ends. */
+    transform: translate(46px, -72px) rotate(7deg) scale(0.96);
     opacity: 0;
     transition: transform 140ms var(--ease-cloth), opacity 140ms linear;
   }
@@ -1038,16 +1040,16 @@
        `none` — same result, cheapest possible interpolation. Opacity finishes
        at 260ms, ahead of the 420ms slide, so the slab is solid while it is
        still travelling instead of fading in as it arrives. */
-    transform: translateY(0) scale(1);
+    transform: translate(0, 0) rotate(0deg) scale(1);
     opacity: 1;
-    transition: transform 420ms var(--ease-cloth), opacity 260ms linear;
+    transition: transform 480ms var(--ease-cloth), opacity 220ms linear;
   }
 
   /* ── THE DRAW: one orchestrated moment ──────────────────────────────────
      Four beats, ~600ms end to end, and then it is over. Poul is a card game;
      the card arriving is the only event that earns choreography.
 
-       0ms    the slab lands             .card          420ms   22px + 1.5% scale
+       0ms    the card is dealt          .card          480ms   from the top right, 7deg, onto the cloth
        60ms   the category stripe wipes  .card-stripe   520ms   scaleX 0 → 1
        90ms   the header settles         .card-header   300ms   10px
        150ms  the body settles           .card-body     300ms   10px
@@ -3233,8 +3235,60 @@
   .card-ball { flex: 0 0 auto; }
   .pool-header .btn-back { white-space: nowrap; flex: 0 0 auto; }
 
+  /* ── PHASE 3 (2026-11-28): MOTION ──
+     Four moments, all transform/opacity, all in this block, ONE guard below.
+       1. Rack 'em up   the balls settle into the rack once, on load
+       2. The Break     the cue ball strikes the called ball, the rack scatters
+       3. The roll      the called ball rolls onto the draw screen
+       4. The deal      the card is dealt onto the cloth (rules live on .card)
+     `backwards` fill on the entrances: the from-state holds during the delay,
+     then the animation RELEASES the element, so hover, the called ring and
+     the Break can still move it. Entrances MOVE, they never fade: a control
+     that starts at opacity 0 is invisible if a timeline ever stalls (seen in
+     the preview pane, 2026-11-29), and the rack and the draw ball are the
+     two things a player must be able to tap. `forwards` only on the Break, which
+     playBreak() clears behind the screen fade.
+     look-contract.test.js fails if an animated selector here is missing from
+     the reduced-motion guard. */
+  .felt .category-grid .cat-btn { animation: rack-in 480ms var(--ease-cloth) backwards; }
+  .felt .category-grid .cat-btn:nth-child(1), .felt .category-grid .cat-btn:nth-child(2) { animation-delay: 70ms; }
+  .felt .category-grid .cat-btn:nth-child(3), .felt .category-grid .cat-btn:nth-child(4), .felt .category-grid .cat-btn:nth-child(5) { animation-delay: 140ms; }
+  @keyframes rack-in { from { transform: translateY(-14px) scale(.9); } to { transform: none; } }
+  .felt .draw-section { animation: cue-in 480ms var(--ease-cloth) 260ms backwards; }
+  @keyframes cue-in { from { transform: translateY(18px); } to { transform: none; } }
+
+  /* The Break. --bx/--by = cue ball to the contact point, --ux/--uy = the unit
+     shot direction, --sx/--sy = each other ball's direction away from the hit.
+     All set by playBreak(). The screen takes no taps while the shot plays. */
+  #screen-home.is-breaking { pointer-events: none; }
+  #screen-home.is-breaking .cue-ball { animation: cue-strike 340ms cubic-bezier(.55, .06, .9, .35) forwards; }
+  @keyframes cue-strike {
+    0%   { transform: translate(0, 0); }
+    18%  { transform: translate(calc(var(--bx) * -0.06), calc(var(--by) * -0.06)); }
+    100% { transform: translate(var(--bx), var(--by)); }
+  }
+  #screen-home.is-breaking .cat-btn.selected .pball { animation: struck 280ms var(--ease-cloth) 320ms forwards; }
+  @keyframes struck { to { transform: translate(calc(var(--ux) * 16px), calc(var(--uy) * 16px)) scale(1.05); } }
+  #screen-home.is-breaking .cat-btn:not(.selected) .pball { animation: scatter 280ms var(--ease-cloth) 350ms forwards; }
+  @keyframes scatter { to { transform: translate(calc(var(--sx, 0) * 9px), calc(var(--sy, 0) * 9px)); } }
+  #screen-home.is-breaking .draw-label, #screen-home.is-breaking .pool-size-row { animation: fade-out 160ms linear forwards; }
+  @keyframes fade-out { to { opacity: 0; } }
+
+  /* The roll. On the wrapper, never on .ball: .ball swaps its own animation
+     for the shake (.drawing), and swapping back would replay the roll. */
+  #screen-draw.active .ball-container { animation: ball-roll-in 520ms var(--ease-cloth) backwards; }
+  @keyframes ball-roll-in { from { transform: translateY(130px) rotate(-80deg) scale(.86); } to { transform: none; } }
+  #screen-draw.active .draw-category-label, #screen-draw.active .draw-instruction { animation: rise-in 300ms var(--ease-cloth) 380ms backwards; }
+  @keyframes rise-in { from { transform: translateY(8px); } to { transform: none; } }
+
   @media (prefers-reduced-motion: reduce) {
-    .felt::before, .bead.slide, .felt .cat-btn.selected .pball, .draw-btn:not(.disabled) .cue-ball { animation: none; }
+    .felt::before, .bead.slide, .felt .cat-btn.selected .pball, .draw-btn:not(.disabled) .cue-ball,
+    .felt .category-grid .cat-btn, .felt .draw-section,
+    #screen-home.is-breaking .cue-ball, #screen-home.is-breaking .cat-btn.selected .pball,
+    #screen-home.is-breaking .cat-btn:not(.selected) .pball,
+    #screen-home.is-breaking .draw-label, #screen-home.is-breaking .pool-size-row,
+    #screen-draw.active .ball-container,
+    #screen-draw.active .draw-category-label, #screen-draw.active .draw-instruction { animation: none; }
   }
 </style>
 <!-- Shared SVG defs — the pool-ball radial gradient, referenced document-wide by url(#pbg) -->
@@ -5075,8 +5129,47 @@ function showScreen(id) {
 // ──────────────────────────────────────────
 // DRAW FLOW
 // ──────────────────────────────────────────
+// ── THE BREAK (phase 3, 2026-11-28) ──
+// The cue ball strikes the called ball and the rack scatters, then the screen
+// cuts to the draw. The card is ALREADY drawn and saved before this plays: the
+// shot is decoration on a settled fact, so a closed tab mid-shot loses nothing.
+function motionOK() {
+  return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+const BREAK_MS = 620;        // 340ms strike + 280ms scatter
+let breakInFlight = false;   // a second tap on the cue during the shot is ignored
+function playBreak(done) {
+  const home = document.getElementById('screen-home');
+  const cue = home.querySelector('.cue-ball');
+  const called = home.querySelector('.cat-btn.selected .pball');
+  if (!motionOK() || !cue || !called) { done(); return; }
+  const c = cue.getBoundingClientRect(), t = called.getBoundingClientRect();
+  const tx = t.left + t.width / 2, ty = t.top + t.height / 2;
+  const dx = tx - (c.left + c.width / 2), dy = ty - (c.top + c.height / 2);
+  const d = Math.hypot(dx, dy) || 1;
+  const reach = Math.max(0, d - (c.width + t.width) / 2) / d;   // stop at contact, not at the centre
+  home.style.setProperty('--bx', (dx * reach).toFixed(1) + 'px');
+  home.style.setProperty('--by', (dy * reach).toFixed(1) + 'px');
+  home.style.setProperty('--ux', (dx / d).toFixed(3));
+  home.style.setProperty('--uy', (dy / d).toFixed(3));
+  home.querySelectorAll('.cat-btn:not(.selected) .pball').forEach(b => {
+    const r = b.getBoundingClientRect();
+    const sx = (r.left + r.width / 2) - tx, sy = (r.top + r.height / 2) - ty;
+    const sd = Math.hypot(sx, sy) || 1;
+    b.style.setProperty('--sx', (sx / sd).toFixed(3));
+    b.style.setProperty('--sy', (sy / sd).toFixed(3));
+  });
+  breakInFlight = true;
+  home.classList.add('is-breaking');
+  setTimeout(() => {
+    done();
+    // The table resets behind the 0.4s screen fade, never in view.
+    setTimeout(() => { home.classList.remove('is-breaking'); breakInFlight = false; }, 450);
+  }, BREAK_MS);
+}
+
 function startDraw() {
-  if (!state.selectedCategory) return;
+  if (!state.selectedCategory || breakInFlight) return;
 
   const card = drawCard(state.selectedCategory);
   if (!card) {
@@ -5093,13 +5186,15 @@ function startDraw() {
   track('card_drawn', cardProps(card));
   document.getElementById('draw-category-label').textContent = CAT_LABELS[state.selectedCategory] + ' called';
   paintBall(document.getElementById('draw-ball'), state.selectedCategory, '.ball-number');
-  showScreen('draw');
-
-  setTimeout(() => {
-    const ball = document.getElementById('draw-ball');
-    ball.classList.add('drawing');
-    setTimeout(() => ball.classList.remove('drawing'), 700);
-  }, 300);
+  playBreak(() => {
+    showScreen('draw');
+    // The shake says "tap me". It waits for the ball to finish rolling in.
+    setTimeout(() => {
+      const ball = document.getElementById('draw-ball');
+      ball.classList.add('drawing');
+      setTimeout(() => ball.classList.remove('drawing'), 700);
+    }, motionOK() ? 620 : 300);
+  });
 }
 
 function revealCard() {
